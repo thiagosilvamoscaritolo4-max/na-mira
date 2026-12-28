@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Na Mira</title>
+<meta name="description" content="Laser tag com a câmera do celular. Mire no amigo, acerte e some pontos.">
+<meta property="og:title" content="Na Mira">
+<meta property="og:description" content="Laser tag com a câmera do celular. Te desafio!">
+<meta name="theme-color" content="#ffd21f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Bowlby+One&display=swap" rel="stylesheet">
+<style>
+:root{--y:#ffd21f;--k:#17130a;--r:#e8291c;--w:#fffaf0;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--y);color:var(--k);font:500 17px/1.4 Barlow,system-ui,sans-serif}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+h1,h2,.big{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1}
+button,input,select{font:700 18px/1.1 Barlow,system-ui,sans-serif;color:inherit;border-radius:14px;min-height:54px;padding:0 18px}
+button{border:0;background:var(--k);color:var(--w);cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px)}
+button:disabled{opacity:.45}
+button.alt{background:var(--w);color:var(--k)}
+button.txt{background:none;color:var(--k);text-decoration:underline;min-height:44px}
+input,select{width:100%;border:3px solid var(--k);background:var(--w);-webkit-user-select:text;user-select:text}
+:focus-visible{outline:3px solid var(--r);outline-offset:3px}
+[hidden]{display:none!important}
+.screen{position:fixed;inset:0;overflow-y:auto;background:var(--y);padding:calc(20px + var(--t)) 20px calc(20px + var(--b))}
+.col{max-width:440px;min-height:100%;margin:auto;display:flex;flex-direction:column;gap:12px}
+.push{margin-top:auto}
+#home h1{font-size:clamp(46px,15vw,68px)}
+#target{width:100%;flex:1 1 220px;min-height:220px;max-height:400px}
+#target text{font:700 15px Barlow,sans-serif;fill:var(--k)}
+#target .pts{font:400 21px "Bowlby One",Impact,sans-serif}
+.small{font-size:14px}
+#code{font-size:62px;letter-spacing:.08em;text-align:center;background:var(--w);border-radius:18px;padding:22px 0 18px}
+#msg{min-height:24px;font-weight:700}
+
+#game{position:fixed;inset:0;background:#000;color:var(--w);overflow:hidden;touch-action:none}
+#cam{position:absolute;width:100%;height:100%;object-fit:cover;transition:transform .16s ease-out}
+#game::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0009,#0000 20%,#0000 66%,#000b)}
+.hud{position:absolute;z-index:3}
+#top{top:calc(12px + var(--t));left:14px;right:14px;display:grid;grid-template-columns:1fr auto 1fr;align-items:start}
+#top>:last-child{text-align:right}
+#top .big{font-size:30px;font-variant-numeric:tabular-nums}
+#clock{background:var(--y);color:var(--k);border-radius:12px;padding:8px 14px 6px}
+.lab{font-weight:700;font-size:14px;max-width:32vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lifebox{top:calc(78px + var(--t));left:14px;right:14px;height:12px;border-radius:6px;background:#0008;overflow:hidden}
+#life{height:100%;width:100%;background:var(--y);transform-origin:left;transition:transform .2s}
+#cross{left:50%;top:50%;width:96px;height:96px;margin:-48px;color:var(--w);pointer-events:none;transition:transform .12s;filter:drop-shadow(0 0 2px #000)}
+#cross.on{color:var(--r)}
+#cross.aim{transform:scale(.62)}
+#zone{left:0;right:0;top:calc(50% + 54px);text-align:center;font-weight:700;text-shadow:0 1px 4px #000;pointer-events:none}
+#hitx{left:50%;top:50%;width:70px;height:70px;margin:-35px;opacity:0;pointer-events:none}
+#gun{right:-14px;bottom:calc(74px + var(--b));width:min(56vw,270px);pointer-events:none;transition:right .16s,bottom .16s,opacity .16s;transform-origin:80% 90%}
+#gun.aim{opacity:.35;right:-70px;bottom:calc(20px + var(--b))}
+#flash{opacity:0}
+.act{border-radius:50%;padding:0;display:grid;place-items:center;touch-action:none}
+#fire{right:18px;bottom:calc(22px + var(--b));width:104px;height:104px;background:var(--r);border:5px solid var(--w);font-size:19px}
+#aim{left:18px;bottom:calc(22px + var(--b));width:80px;height:80px;background:#000a;border:3px solid var(--w);font-size:16px}
+#aim.on{background:var(--y);color:var(--k)}
+#reload{left:112px;bottom:calc(22px + var(--b));width:80px;height:80px;background:#000a;border:3px solid var(--w);font-size:14px}
+#ammo{left:20px;bottom:calc(114px + var(--b));font-size:34px}
+#ammo i{font:700 16px Barlow,sans-serif;opacity:.8}
+#quit{left:14px;top:calc(100px + var(--t));min-height:44px;background:#0008;font-size:15px}
+#pou{left:50%;top:50%;width:min(64vw,270px);translate:-50% -112%;opacity:0;pointer-events:none}
+#pou text{font:400 46px "Bowlby One",Impact,sans-serif;fill:var(--k)}
+#clock.late{background:var(--r);color:var(--w)}
+#reload.need{background:var(--y);color:var(--k)}
+.pop{position:absolute;z-index:4;left:50%;top:calc(50% + 84px);font:400 30px "Bowlby One",Impact,sans-serif;color:var(--y);text-shadow:0 2px 0 #000,0 0 8px #000;white-space:nowrap;pointer-events:none;transform:translateX(-50%)}
+#hurt{inset:0;background:radial-gradient(#e8291c22,#e8291cdd);opacity:0;pointer-events:none}
+#over{inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;background:#000a;padding:24px;font-weight:700}
+#over .big{font-size:clamp(40px,14vw,84px);color:var(--y)}
+#end .big{font-size:clamp(44px,14vw,64px)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:2px solid #17130a33;font-weight:700}
+.row span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.score{font-size:22px}
+@media(max-height:600px){#target{display:none}}
+@media(prefers-reduced-motion:reduce){#cam,#gun,#cross{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="gate" class="screen" hidden><div class="col" style="justify-content:center">
+  <h1 style="font-size:clamp(46px,15vw,68px)">Na Mira</h1>
+  <h2 style="font-size:28px" id="gateT">Só entra com convite</h2>
+  <p id="gateP">Peça um link pro dono do jogo. Se já recebeu, abra por ele ou cole aqui.</p>
+  <input id="paste" placeholder="Cole o link do convite" aria-label="Link do convite" autocomplete="off">
+  <button id="bPaste">Entrar</button>
+</div></section>
+
+<section id="admin" class="screen" hidden><div class="col">
+  <h2 style="font-size:36px">Convites</h2>
+  <p>Cada link libera o jogo até o prazo que você escolher.</p>
+  <input id="gName" maxlength="12" placeholder="Nome do amigo" aria-label="Nome do amigo" autocomplete="off">
+  <select id="gDays" aria-label="Validade"><option value="1">Vale 1 dia</option><option value="7">Vale 7 dias</option><option value="30" selected>Vale 30 dias</option><option value="3650">Sem prazo</option></select>
+  <button id="bGen">Gerar convite</button>
+  <button id="bGenSend" class="alt" hidden>Mandar convite</button>
+  <p id="gMsg" role="status" style="font-weight:700"></p>
+  <div id="gList"></div>
+  <button id="bAdmBack" class="txt push">Voltar ao jogo</button>
+</div></section>
+
+<main id="home" class="screen" hidden><div class="col">
+  <h1>Na Mira</h1>
+  <p>Aponte a câmera pro seu amigo e atire. O jogo reconhece onde pegou.</p>
+  <svg id="target" viewBox="0 0 340 330" role="img" aria-label="Coração 150, cabeça 100, peito 50, pernas 25, braços 20 pontos">
+    <g stroke-linecap="round" fill="none" stroke="#17130a">
+      <path d="M137 118 100 176 112 226M203 118 240 176 228 226" stroke-width="25"/>
+      <path d="M154 200 146 312M186 200 194 312" stroke-width="33"/>
+    </g>
+    <path d="M128 108q42-18 84 0l-10 104h-64z" fill="#17130a" stroke="#17130a" stroke-width="16" stroke-linejoin="round"/>
+    <circle cx="170" cy="52" r="33" fill="#17130a"/>
+    <path d="M187 160c-30-20-17-39 0-26 17-13 30 6 0 26z" fill="#e8291c"/>
+    <g stroke="#fffaf0" stroke-width="3" fill="none"><circle cx="170" cy="52" r="17"/><path d="M170 27v50M145 52h50"/></g>
+    <g stroke="#17130a" stroke-width="2"><path d="M208 52h42M204 146l52-20M136 178l-56-48M93 176H60M210 278h40"/></g>
+    <text x="254" y="46">Cabeça</text><text class="pts" x="254" y="68">100</text>
+    <text x="260" y="118">Coração</text><text class="pts" x="260" y="140">150</text>
+    <text x="24" y="112">Peito</text><text class="pts" x="24" y="134">50</text>
+    <text x="8" y="184">Braço</text><text class="pts" x="8" y="206">20</text>
+    <text x="254" y="272">Perna</text><text class="pts" x="254" y="294">25</text>
+  </svg>
+  <input id="name" maxlength="12" placeholder="Seu apelido" aria-label="Seu apelido" autocomplete="off">
+  <button id="bDuel">Criar duelo com amigo</button>
+  <button id="bJoinOpen" class="alt">Entrar com código</button>
+  <button id="bSolo" class="alt">Treinar sozinho, 60 segundos</button>
+  <button id="bAdmin" class="alt" hidden>Convites (admin)</button>
+  <p class="small">A imagem da câmera não sai do seu celular. Jogue só com quem topou, em lugar seguro, e olhe onde pisa. <b id="best"></b></p>
+</div></main>
+
+<section id="lobby" class="screen" hidden><div class="col">
+  <h2 style="font-size:36px" id="lobT">Chame seu amigo</h2>
+  <p id="lobP">Mande o link. Ele abre no celular dele e entra direto na sala.</p>
+  <div id="code" class="big"></div>
+  <input id="join" maxlength="4" placeholder="Código de 4 letras" aria-label="Código da sala" autocapitalize="characters" autocomplete="off" hidden>
+  <button id="bShare">Mandar convite</button>
+  <button id="bJoin" hidden>Entrar na sala</button>
+  <p id="msg" role="status"></p>
+  <button id="bStart" class="push" hidden>Começar duelo</button>
+  <button id="bBack" class="txt">Voltar</button>
+</div></section>
+
+<section id="game" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="top" class="hud">
+    <div><div class="lab" id="meN"></div><div class="big" id="meS">0</div></div>
+    <div id="clock" class="big">60</div>
+    <div><div class="lab" id="opN"></div><div class="big" id="opS"></div></div>
+  </div>
+  <div id="lifebox" class="hud" role="img" aria-label="Sua vida"><div id="life"></div></div>
+  <button id="quit" class="hud">Sair</button>
+  <svg id="cross" class="hud" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4"><circle cx="48" cy="48" r="28"/><path d="M48 4v26M48 66v26M4 48h26M66 48h26"/><circle cx="48" cy="48" r="2" fill="currentColor"/></svg>
+  <div id="zone" class="hud"></div>
+  <svg id="hitx" class="hud" viewBox="0 0 70 70" stroke="#ffd21f" stroke-width="7" stroke-linecap="round"><path d="M10 10l14 14M60 10 46 24M10 60l14-14M60 60 46 46"/></svg>
+  <svg id="pou" class="hud" viewBox="0 0 270 180"><path d="M135 4l22 34 46-26-5 40 62-8-38 38 44 22-50 12 20 42-52-14-14 34-32-28-34 28-10-36-58 14 24-40-52-10 44-26-34-38 58 6-4-38 42 24z" fill="#ffd21f" stroke="#17130a" stroke-width="7" stroke-linejoin="round"/><text id="pouT" x="135" y="108" text-anchor="middle">POU!</text></svg>
+  <svg id="gun" class="hud" viewBox="0 0 270 230">
+    <g id="flash"><path d="M34 44 2 20l22 2L20-6l24 24L62-4l-4 32 24 10z" fill="#ffd21f"/><circle cx="42" cy="34" r="13" fill="#fffaf0"/></g>
+    <path d="M150 104 262 82 270 230H186z" fill="#2b2720"/>
+    <path d="M160 116l84-14 10 128h-60z" fill="#3b362c"/>
+    <path d="M172 140l72-10M177 160l70-9M182 180l67-8M187 200l65-6" stroke="#17130a" stroke-width="5"/>
+    <path d="M104 98q-2 48 40 46l28-4-6-16-22 2q-18 0-18-30z" fill="#2b2720"/>
+    <path d="M50 74 236 72l20 30-150 14-50-10z" fill="#4a4437"/>
+    <g id="slide"><path d="M38 34 214 26q20 0 28 18l8 30-206 8q-10-22-6-48z" fill="#17130a"/><path d="M42 38 214 31q14 0 20 10l-188 8z" fill="#5d5647"/><path d="M196 38l8 34M208 38l8 34M220 38l8 34" stroke="#5d5647" stroke-width="4"/><path d="M52 20h12v14H52zM214 12h14l2 16h-16z" fill="#17130a"/><circle cx="58" cy="23" r="3" fill="#e8291c"/><path d="M110 48h48v16h-46z" fill="#e8291c"/></g>
+  </svg>
+  <div id="ammo" class="hud big"><span id="am">12</span> <i>/ 12</i></div>
+  <button id="aim" class="hud act">Mirar</button>
+  <button id="reload" class="hud act">Recarregar</button>
+  <button id="fire" class="hud act">Atirar</button>
+  <div id="hurt" class="hud"></div>
+  <div id="over" class="hud" role="status"><div class="big" id="ovB"></div><div id="ovP"></div></div>
+</section>
+
+<section id="end" class="screen" hidden><div class="col">
+  <h2 class="big" id="endT"></h2>
+  <p id="endP"></p>
+  <div id="rows"></div>
+  <button id="bAgain" class="push">Jogar de novo</button>
+  <button id="bSend" class="alt">Mandar resultado pro grupo</button>
+  <button id="bHome" class="txt">Voltar ao início</button>
+</div></section>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const ZONES = {
+  coracao: {n:'Coração', p:150, d:60},
+  cabeca:  {n:'Cabeça',  p:100, d:50},
+  peito:   {n:'Peito',   p:50,  d:25},
+  perna:   {n:'Perna',   p:25,  d:15},
+  braco:   {n:'Braço',   p:20,  d:10}
+};
+const MAG = 12, ZOOM = 2.2, SOLO = 60, DUEL = 120, RESPAWN = 4000;
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}}, set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const show = id => ['gate','admin','home','lobby','game','end'].forEach(s => $(s).hidden = s !== id);
+
+/* ---------- som ---------- */
+let ac;
+function audio(){ ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(()=>{}); }
+function noise(dur, freq, vol, at = 0){
+  if (!ac) return;
+  const n = ac.sampleRate * dur | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * (1 - i/n) ** 3;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
+  s.connect(f).connect(g).connect(ac.destination); s.start(ac.currentTime + at);
+}
+function tone(f1, f2, dur, vol, type = 'square', at = 0){
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  shot(){ noise(.3, 2600, .9); tone(170, 40, .16, .6, 'triangle') },
+  empty(){ noise(.04, 6000, .4) },
+  reload(){ noise(.06, 3500, .5); noise(.07, 2200, .6, .65); noise(.08, 4500, .6, 1.1) },
+  hit(z){ tone(z === 'coracao' || z === 'cabeca' ? 1250 : 820, 1500, .13, .2) },
+  hurt(){ tone(240, 60, .35, .4, 'sawtooth') },
+  tick(){ tone(600, 600, .1, .2) },
+  go(){ tone(900, 1300, .3, .25) }
+};
+const buzz = p => navigator.vibrate?.(p);
+
+/* ---------- câmera e reconhecimento do corpo ---------- */
+const cam = $('cam'), cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:false});
+let stream, pose, posing, poses = [], poseAt = 0, wake;
+async function openCam(){
+  if (stream?.getVideoTracks()[0]?.readyState === 'live') return;
+  if (!navigator.mediaDevices?.getUserMedia) throw Error('Este navegador não libera a câmera. Abra o link no Safari ou no Chrome.');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}});
+  } catch (e) {
+    throw Error(e.name === 'NotAllowedError' ? 'A câmera está bloqueada. Libere nas permissões do navegador. Se abriu pelo Instagram ou WhatsApp, abra no Safari ou Chrome.' : 'Não consegui abrir a câmera. Feche outros apps que estejam usando ela.');
+  }
+  cam.srcObject = stream;
+  await cam.play().catch(()=>{});
+}
+async function makePose(delegate){
+  const {FilesetResolver, PoseLandmarker} = await import(MP + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
+  return PoseLandmarker.createFromOptions(files, {baseOptions:{modelAssetPath:MODEL, delegate}, runningMode:'VIDEO', numPoses:2, minPoseDetectionConfidence:.5, minPosePresenceConfidence:.5, minTrackingConfidence:.5});
+}
+function loadPose(){
+  posing ??= makePose('GPU').catch(() => makePose('CPU')).then(p => pose = p).catch(e => { posing = null; console.error(e); throw Error('Não consegui baixar o reconhecimento do corpo. Confira a internet e tente de novo.'); });
+  return posing;
+}
+let wide = false, lastDetect = 0, lastVideoT = -1, fails = 0;
+function detect(now){
+  if (!pose || !cam.videoWidth || now - lastDetect < 45 || cam.currentTime === lastVideoT) return;
+  lastDetect = now; lastVideoT = cam.currentTime;
+  // recorta exatamente o que aparece na tela, assim o centro do recorte é o centro da mira
+  const vw = cam.videoWidth, vh = cam.videoHeight, sa = innerWidth / innerHeight;
+  let w = vw, h = vw / sa; if (h > vh) { h = vh; w = vh * sa; }
+  if (G.aim && !wide) { w /= ZOOM; h /= ZOOM; }
+  const k = 512 / Math.max(w, h), W = Math.round(w*k), H = Math.round(h*k);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cx.drawImage(cam, (vw-w)/2, (vh-h)/2, w, h, 0, 0, W, H);
+  try {
+    const r = pose.detectForVideo(cv, now);
+    poses = r.landmarks.map(l => l.map(p => ({x:p.x*W, y:p.y*H, v:p.visibility ?? 1})));
+    poseAt = now; fails = 0;
+    // com zoom o corpo pode ficar cortado demais: sem nada na mira, alterna entre o recorte e o quadro inteiro
+    wide = G.aim && (zoneAt() ? wide : !wide);
+  } catch (e) {
+    console.error(e);
+    if (++fails === 3) { pose = null; posing = makePose('CPU').then(p => pose = p).catch(console.error); }
+  }
+}
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const mid = (a,b,t=.5) => ({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t});
+function segDist(p,a,b){ const l = dist(a,b)**2 || 1, t = Math.max(0, Math.min(1, ((p.x-a.x)*(b.x-a.x)+(p.y-a.y)*(b.y-a.y))/l)); return dist(p, mid(a,b,t)); }
+function inside(p, poly){ let c = false; for (let i=0,j=poly.length-1;i<poly.length;j=i++){ const a=poly[i], b=poly[j]; if ((a.y>p.y)!==(b.y>p.y) && p.x < (b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x) c = !c; } return c; }
+function zoneOf(l, p){
+  const sh = mid(l[11],l[12]), hip = mid(l[23],l[24]);
+  const T = Math.max(dist(sh,hip), dist(l[11],l[12])*1.2);
+  const seen = i => l[i].v > .4;
+  // olhos/orelhas dão o centro do rosto; sobe um pouco para cobrir a testa e o cabelo
+  const ear = mid(l[7],l[8]), face = mid(ear, l[0], .3), up = {x:(face.x-sh.x)*.12, y:(face.y-sh.y)*.12};
+  if (dist(p, {x:face.x+up.x, y:face.y+up.y}) < T*.27) return 'cabeca';
+  const heart = mid(mid(sh,hip,.28), l[11], .22);
+  if (dist(p, heart) < T*.15) return 'coracao';
+  const pad = T*.09;
+  if (inside(p,[l[11],l[12],l[24],l[23]]) || [[11,12],[12,24],[24,23],[23,11]].some(([a,b]) => segDist(p,l[a],l[b]) < pad)) return 'peito';
+  if ([[23,25],[25,27],[24,26],[26,28]].some(([a,b]) => seen(b) && segDist(p,l[a],l[b]) < T*.17)) return 'perna';
+  if ([[11,13],[13,15],[12,14],[14,16]].some(([a,b]) => seen(b) && segDist(p,l[a],l[b]) < T*.13)) return 'braco';
+  return null;
+}
+function zoneAt(dx = 0, dy = 0){
+  if (performance.now() - poseAt > 400) return null;
+  const p = {x: cv.width*(.5+dx), y: cv.height*.5 + cv.width*dy};
+  let best = null;
+  for (const l of poses) { const z = zoneOf(l, p); if (z && (!best || ZONES[z].p > ZONES[best].p)) best = z; }
+  return best;
+}
+
+/* ---------- partida ---------- */
+const G = {on:false, run:0, duel:false, score:0, hp:100, dead:false, ammo:MAG, aim:false, reloading:false, last:0, shots:0, streak:0, hits:{}, left:0, opScore:0, opAlive:true};
+const myName = () => $('name').value.trim() || 'Jogador';
+let opName = 'Amigo';
+function paint(){
+  $('meS').textContent = G.score; $('opS').textContent = G.duel ? G.opScore : '';
+  $('am').textContent = G.ammo; $('reload').classList.toggle('need', G.ammo < 4); $('life').style.transform = `scaleX(${G.hp/100})`;
+}
+function setAim(v){ G.aim = v; $('aim').classList.toggle('on', v); $('gun').classList.toggle('aim', v); $('cross').classList.toggle('aim', v); cam.style.transform = v ? `scale(${ZOOM})` : ''; wide = false; }
+function pop(text, color){
+  const e = document.createElement('div'); e.className = 'pop'; e.textContent = text; if (color) e.style.color = color;
+  $('game').append(e);
+  e.animate([{opacity:0, translate:'0 10px'},{opacity:1, translate:'0 0', offset:.15},{opacity:1, offset:.6},{opacity:0, translate:'0 -50px'}], 900).onfinish = () => e.remove();
+}
+function overlay(big, small = ''){ $('over').hidden = !big; $('ovB').textContent = big || ''; $('ovP').textContent = small; }
+function fire(){
+  audio();
+  const now = performance.now();
+  if (!G.on || G.dead || G.reloading || now - G.last < 230) return;
+  G.last = now;
+  if (!G.ammo) { sfx.empty(); pop('Recarregue!', '#fffaf0'); return; }
+  G.ammo--; G.shots++;
+  sfx.shot(); buzz(35);
+  const s = G.aim ? 0 : .025, z = zoneAt((Math.random()*2-1)*s, (Math.random()*2-1)*s);
+  $('gun').animate([{transform:'none'},{transform:'translate(10px,-6px) rotate(9deg)', offset:.2},{transform:'none'}], {duration:200, easing:'ease-out'});
+  $('slide').animate([{transform:'none'},{transform:'translateX(24px)', offset:.3},{transform:'none'}], 150);
+  $('flash').animate([{opacity:1},{opacity:1, offset:.5},{opacity:0}], 90);
+  if (z && (!G.duel || G.opAlive)) {
+    const bonus = ++G.streak >= 3 ? 10 : 0;
+    G.score += ZONES[z].p + bonus; G.hits[z] = (G.hits[z]||0) + 1;
+    pop(bonus ? `+${ZONES[z].p + bonus} · ${G.streak} seguidos` : `${ZONES[z].n} +${ZONES[z].p}`);
+    $('pouT').textContent = z === 'coracao' ? 'CRAU!' : z === 'cabeca' ? 'POU!' : 'PÁ!';
+    const r = Math.random()*16 - 8;
+    $('pou').animate([{opacity:0, transform:`scale(.4) rotate(${r}deg)`},{opacity:1, transform:`scale(1) rotate(${r}deg)`, offset:.2, easing:'linear'},{opacity:1, transform:`scale(1) rotate(${r}deg)`, offset:.65},{opacity:0, transform:`scale(1.04) rotate(${r}deg)`}], {duration:480, easing:'ease-out'});
+    $('hitx').animate([{opacity:1, transform:'scale(.7)'},{opacity:1, transform:'scale(1)', offset:.4},{opacity:0}], 320);
+    sfx.hit(z); send({t:'hit', z, s:G.score});
+  } else G.streak = 0;
+  paint();
+}
+async function reload(){
+  audio();
+  if (!G.on || G.dead || G.reloading || G.ammo === MAG) return;
+  const run = G.run; G.reloading = true; setAim(false); sfx.reload(); $('reload').disabled = true;
+  $('gun').animate([{transform:'none'},{transform:'translateY(70px) rotate(24deg)', offset:.25},{transform:'translateY(70px) rotate(24deg)', offset:.75},{transform:'none'}], {duration:1300, easing:'ease-in-out'});
+  await sleep(1300);
+  if (run !== G.run) return;
+  G.reloading = false; $('reload').disabled = false; G.ammo = MAG; buzz(20); paint();
+}
+async function hurt(z){
+  if (!G.on || !G.duel || G.dead) return;
+  G.hp = Math.max(0, G.hp - ZONES[z].d);
+  sfx.hurt(); buzz([90,40,90]);
+  $('hurt').animate([{opacity:1},{opacity:0}], 450);
+  if (!G.hp) {
+    const run = G.run; G.dead = true; setAim(false); send({t:'state', alive:false}); paint();
+    overlay('Eliminado', `${opName} acertou: ${ZONES[z].n.toLowerCase()}. Você volta em 4 segundos.`);
+    await sleep(RESPAWN);
+    if (run !== G.run || !G.on) return;
+    G.dead = false; G.hp = 100; G.ammo = MAG; overlay(); send({t:'state', alive:true});
+  }
+  paint();
+}
+async function begin(duel){
+  const run = ++G.run;
+  Object.assign(G, {on:false, duel, score:0, hp:100, dead:false, ammo:MAG, reloading:false, last:0, shots:0, streak:0, hits:{}, opScore:0, opAlive:true});
+  $('reload').disabled = false; setAim(false);
+  $('meN').textContent = duel ? myName() : 'Pontos'; $('opN').textContent = duel ? opName : '';
+  $('clock').classList.remove('late'); $('lifebox').hidden = !duel; $('clock').textContent = duel ? DUEL : SOLO; paint(); show('game');
+  try {
+    overlay('Preparando', 'Permita o uso da câmera. Na primeira vez demora um pouquinho.');
+    await openCam(); await loadPose();
+  } catch (e) {
+    if (run !== G.run) return;
+    overlay('Opa', e.message); return;
+  }
+  if (run !== G.run) return;
+  detect(performance.now());
+  if (duel) { // espera os dois ficarem prontos
+    ready.me = true; send({t:'ready'}); overlay('Pronto', `Esperando ${opName}...`);
+    while (!ready.op) { await sleep(80); if (run !== G.run) return; }
+    ready.me = ready.op = false;
+  }
+  for (const n of [3,2,1]) { overlay(n, duel ? 'Afaste uns 2 metros do seu amigo' : 'Aponte pra alguém de corpo inteiro'); sfx.tick(); await sleep(900); if (run !== G.run) return; }
+  overlay(); sfx.go(); G.on = true;
+  navigator.wakeLock?.request('screen').then(w => wake = w).catch(()=>{});
+  const until = Date.now() + (duel ? DUEL : SOLO) * 1000;
+  while (Date.now() < until) {
+    const t = Math.ceil((until - Date.now())/1000);
+    if (t <= 10 && String(t) !== $('clock').textContent) sfx.tick();
+    $('clock').textContent = t; $('clock').classList.toggle('late', t <= 10);
+    await sleep(150); if (run !== G.run) return;
+  }
+  finish();
+}
+function stop(){ G.run++; G.on = false; ready.me = ready.op = false; wake?.release().catch(()=>{}); wake = null; stream?.getTracks().forEach(t => t.stop()); stream = null; poses = []; overlay(); }
+function finish(left){
+  stop(); G.left = left; send({t:'end', s:G.score}); sfx.go(); buzz(200); result(); show('end');
+}
+function result(){
+  const hits = Object.values(G.hits).reduce((a,b) => a+b, 0);
+  const best = +store.get('namira-best') || 0;
+  if (G.duel) {
+    $('endT').textContent = G.left ? 'Amigo saiu' : G.score === G.opScore ? 'Empate!' : G.score > G.opScore ? 'Você venceu!' : 'Você perdeu';
+    $('endP').textContent = `${G.score} a ${G.opScore} contra ${opName}.`;
+  } else {
+    $('endT').textContent = `${G.score} pontos`;
+    $('endP').textContent = G.score > best ? 'Novo recorde neste celular!' : `Seu recorde é ${best}.`;
+    if (G.score > best) store.set('namira-best', G.score);
+  }
+  $('rows').replaceChildren(...[...Object.entries(ZONES).map(([k,z]) => [z.n, `${G.hits[k]||0} × ${z.p}`]), ['Pontaria', G.shots ? Math.round(hits/G.shots*100)+'%' : '0%']].map(r => {
+    const d = document.createElement('div'); d.className = 'row';
+    d.append(...r.map(t => Object.assign(document.createElement('span'), {textContent:t}))); return d;
+  }));
+  $('bAgain').textContent = G.duel ? 'Revanche' : 'Jogar de novo';
+  $('bAgain').disabled = G.duel && !conn?.open;
+}
+let shownZone;
+(function loop(now){
+  requestAnimationFrame(loop);
+  if ($('game').hidden || !stream) return;
+  detect(now);
+  const z = G.on && !G.dead ? zoneAt() : null;
+  if (z !== shownZone) { shownZone = z; $('cross').classList.toggle('on', !!z); $('zone').textContent = z ? ZONES[z].n : ''; }
+})(performance.now());
+
+/* ---------- duelo online ---------- */
+let peer, conn, room = '';
+const ready = {me:false, op:false};
+const PREFIX = 'namira-laser-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const send = m => { if (conn?.open) conn.send(m); };
+const msg = t => $('msg').textContent = t;
+function closeNet(){ const c = conn, p = peer; conn = peer = null; c?.close(); p?.destroy(); }
+function wire(c){
+  conn = c;
+  const opened = () => { if (conn === c) send({t:'hello', n:myName()}); };
+  c.open ? opened() : c.on('open', opened);
+  c.on('data', m => {
+    if (conn !== c || !m || typeof m !== 'object') return;
+    const score = () => { if (Number.isFinite(m.s)) G.opScore = Math.max(0, m.s | 0); };
+    if (m.t === 'hello') { opName = String(m.n || 'Amigo').slice(0,12); msg(`${opName} entrou na sala.`); $('bStart').hidden = false; $('bJoin').hidden = $('bShare').hidden = true; }
+    else if (m.t === 'start') { if (!$('lobby').hidden || !$('end').hidden) { ready.op = false; begin(true); } }
+    else if (m.t === 'ready') ready.op = true;
+    else if (m.t === 'hit' && Object.hasOwn(ZONES, m.z)) { score(); paint(); hurt(m.z); }
+    else if (m.t === 'state') { G.opAlive = !!m.alive; if (!m.alive && G.on) pop(`${opName} caiu!`); }
+    else if (m.t === 'end') { score(); if (!$('end').hidden && G.duel && !G.left) result(); }
+  });
+  c.on('close', () => {
+    if (conn !== c) return;
+    conn = null;
+    if (!$('game').hidden) finish(true);
+    else if (!$('end').hidden) $('bAgain').disabled = true;
+    else { $('bStart').hidden = true; msg('Seu amigo saiu da sala.'); if (peer && $('join').hidden) $('bShare').hidden = false; }
+  });
+}
+const netErr = e => msg(({'peer-unavailable':'Não achei essa sala. Confira o código.', 'browser-incompatible':'Este navegador não suporta o duelo.'})[e.type] || 'A conexão falhou. Tentem os dois no mesmo Wi-Fi.');
+function lobby(joining, code = ''){
+  closeNet(); show('lobby'); msg(''); room = code;
+  $('lobT').textContent = joining ? 'Entrar no duelo' : 'Chame seu amigo';
+  $('lobP').textContent = joining ? 'Digite o código que apareceu no celular do seu amigo.' : 'Mande o link. Ele abre no celular dele e entra na sala.';
+  $('code').hidden = $('bShare').hidden = joining; $('join').hidden = $('bJoin').hidden = !joining; $('bStart').hidden = true; $('join').value = code;
+  loadPose().catch(()=>{});
+}
+function host(tries = 0){
+  if (!window.Peer) return msg('Sem internet para criar a sala. Recarregue a página.');
+  room = Array.from({length:4}, () => ABC[Math.random()*ABC.length|0]).join('');
+  $('code').textContent = room; msg('Criando sala...');
+  const p = peer = new Peer(PREFIX + room);
+  p.on('open', () => peer === p && msg('Esperando seu amigo entrar...'));
+  p.on('connection', c => { if (conn) { c.on('open', () => c.close()); return; } wire(c); });
+  p.on('error', e => { if (peer !== p) return; if (e.type === 'unavailable-id' && tries < 4) { p.destroy(); host(tries+1); } else netErr(e); });
+}
+function join(){
+  audio();
+  const code = $('join').value.trim().toUpperCase();
+  if (!/^[A-Z]{4}$/.test(code)) return msg('O código tem 4 letras.');
+  if (!window.Peer) return msg('Sem internet para entrar. Recarregue a página.');
+  closeNet(); msg('Entrando...');
+  const p = peer = new Peer();
+  p.on('open', () => { if (peer === p) wire(p.connect(PREFIX + code, {reliable:true})); });
+  p.on('error', e => { if (peer === p) { conn = null; netErr(e); } });
+  setTimeout(() => { if (peer === p && !conn?.open && $('msg').textContent === 'Entrando...') msg('Está demorando. Tentem os dois no mesmo Wi-Fi.'); }, 12000);
+}
+async function share(text, url, btn){
+  const old = btn.textContent;
+  try {
+    if (navigator.share) return await navigator.share({title:'Na Mira', text, url});
+    await navigator.clipboard.writeText(`${text} ${url}`); btn.textContent = 'Link copiado!';
+  } catch (e) { if (e.name === 'AbortError') return; btn.textContent = 'Não deu para copiar'; }
+  setTimeout(() => btn.textContent = old, 1800);
+}
+const base = location.origin + location.pathname;
+
+/* ---------- botões ---------- */
+const home = () => { stop(); closeNet(); const b = +store.get('namira-best') || 0; $('best').textContent = b ? `Seu recorde: ${b}.` : ''; show('home'); };
+$('name').value = store.get('namira-name') || '';
+$('name').onchange = () => store.set('namira-name', $('name').value.trim());
+$('bSolo').onclick = () => { audio(); closeNet(); begin(false); };
+$('bDuel').onclick = () => { audio(); lobby(false); host(); };
+$('bJoinOpen').onclick = () => { audio(); lobby(true); };
+$('bJoin').onclick = join;
+$('bShare').onclick = e => share(`Te desafio no Na Mira! Sala ${room}`, `${base}?sala=${room}`, e.currentTarget);
+$('bStart').onclick = () => { audio(); ready.op = false; send({t:'start'}); begin(true); };
+$('bBack').onclick = $('bHome').onclick = $('quit').onclick = home;
+$('bAgain').onclick = () => { audio(); if (G.duel) { ready.op = false; send({t:'start'}); begin(true); } else begin(false); };
+$('bSend').onclick = e => share(G.duel ? `Na Mira: ${myName()} ${G.score} x ${G.opScore} ${opName}.` : `Fiz ${G.score} pontos no Na Mira. Duvido você passar!`, base, e.currentTarget);
+const press = (id, fn) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); fn(); });
+press('fire', fire); press('reload', reload); press('aim', () => { audio(); if (G.on && !G.dead && !G.reloading) setAim(!G.aim); });
+addEventListener('pointerup', () => { if (ac && ac.state !== 'running') audio(); });
+$('game').addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+$('game').addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if ($('game').hidden || e.repeat) return; if (e.code === 'Space') { e.preventDefault(); fire(); } if (e.code === 'KeyR') reload(); if (e.code === 'KeyM' && G.on && !G.dead && !G.reloading) setAim(!G.aim); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stream) cam.play().catch(()=>{}); });
+
+/* ---------- acesso por convite ----------
+   O convite é assinado com a chave que só o admin tem. Aqui fica só a chave pública, que confere a assinatura.
+   Para bloquear alguém antes do prazo, coloque o código do convite em BLOCKED. */
+const PUB = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAED7o_9M6NDaRI8-45bPe_K3Hu69Mbzs-PTB5Vt5SSRQawFkQNHCZBPTvcvGattB6dCAIzTGm51MGK9rkSnKnOzA';
+const BLOCKED = [];
+const EC = {name:'ECDSA', namedCurve:'P-256'}, SIG = {name:'ECDSA', hash:'SHA-256'};
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const un64 = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+const pubKey = () => crypto.subtle.importKey('spki', un64(PUB), EC, false, ['verify']);
+const today = () => Math.floor(Date.now()/864e5);
+async function readInvite(token){
+  try {
+    const [a, b] = token.split('.');
+    if (!await crypto.subtle.verify(SIG, await pubKey(), un64(b), new TextEncoder().encode(a))) return {bad:'Esse convite não é válido.'};
+    const d = JSON.parse(new TextDecoder().decode(un64(a)));
+    if (BLOCKED.includes(d.i)) return {bad:'Esse convite foi cancelado.'};
+    if (d.e < today()) return {bad:'Esse convite venceu. Peça outro.'};
+    return d;
+  } catch { return {bad:'Esse convite não é válido.'}; }
+}
+async function readAdmin(key){
+  try {
+    const k = await crypto.subtle.importKey('pkcs8', un64(key), EC, false, ['sign']), m = new Uint8Array([1,2,3]);
+    return await crypto.subtle.verify(SIG, await pubKey(), await crypto.subtle.sign(SIG, k, m), m) ? k : null;
+  } catch { return null; }
+}
+let adminKey = null, invite = '';
+const invites = () => { try { return JSON.parse(store.get('namira-invites')) || []; } catch { return []; } };
+function listInvites(){
+  $('gList').replaceChildren(...invites().map(v => {
+    const d = document.createElement('div'); d.className = 'row';
+    const left = v.e - today();
+    d.append(...[`${v.n} (${v.i})`, left < 0 ? 'vencido' : left > 3000 ? 'sem prazo' : left < 1 ? 'vence hoje' : `${left} dia${left > 1 ? 's' : ''}`].map(t => Object.assign(document.createElement('span'), {textContent:t})));
+    return d;
+  }));
+}
+$('bAdmin').onclick = () => { listInvites(); show('admin'); };
+$('bAdmBack').onclick = () => show('home');
+$('bGen').onclick = async () => {
+  const n = $('gName').value.trim();
+  if (!n) { $('gMsg').textContent = 'Coloque o nome do amigo.'; return; }
+  const d = {n, e: today() + +$('gDays').value, i: b64(crypto.getRandomValues(new Uint8Array(3)))};
+  const a = b64(new TextEncoder().encode(JSON.stringify(d)));
+  invite = `${base}#convite=${a}.${b64(await crypto.subtle.sign(SIG, adminKey, new TextEncoder().encode(a)))}`;
+  store.set('namira-invites', JSON.stringify([d, ...invites()].slice(0,100)));
+  $('gMsg').textContent = `Convite de ${n} pronto.`; $('bGenSend').hidden = false; $('gName').value = ''; listInvites();
+};
+$('bGenSend').onclick = e => share('Você foi convidado pro Na Mira! Abre no Safari ou Chrome:', invite, e.currentTarget);
+$('bPaste').onclick = () => {
+  const m = $('paste').value.match(/#(convite|admin)=([\w.-]+)/);
+  if (m) enter(m[1], m[2]); else $('gateP').textContent = 'Isso não parece um link de convite.';
+};
+const inv = new URLSearchParams(location.search).get('sala');
+async function enter(kind, value){
+  if (kind === 'admin' && await readAdmin(value)) store.set('namira-admin', value);
+  if (kind === 'convite' && !(await readInvite(value)).bad) store.set('namira-invite', value);
+  const ak = store.get('namira-admin') || (kind === 'admin' ? value : ''), tk = store.get('namira-invite') || (kind === 'convite' ? value : '');
+  adminKey = ak ? await readAdmin(ak) : null;
+  if (!adminKey) {
+    const bad = kind === 'convite' && (await readInvite(value)).bad, d = tk ? await readInvite(tk) : null;
+    if (!d || d.bad) { if (bad || d) $('gateP').textContent = bad || d.bad; show('gate'); return; }
+    if (!$('name').value) $('name').value = d.n;
+  }
+  $('bAdmin').hidden = !adminKey;
+  home();
+  if (inv && /^[a-z]{4}$/i.test(inv)) { lobby(true, inv.toUpperCase()); $('lobP').textContent = 'Você foi desafiado. Toque para entrar na sala.'; }
+}
+function boot(){
+  const m = location.hash.match(/^#(convite|admin)=([\w.-]+)$/);
+  history.replaceState(null, '', base);
+  enter(m?.[1], m?.[2]);
+}
+addEventListener('hashchange', () => { if (/^#(convite|admin)=/.test(location.hash)) boot(); });
+boot();
+</script>
+</body>
+</html>
