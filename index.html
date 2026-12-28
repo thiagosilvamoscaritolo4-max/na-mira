@@ -49,7 +49,9 @@ input,select{width:100%;border:3px solid var(--k);background:var(--w);-webkit-us
 #life{height:100%;width:100%;background:var(--y);transform-origin:left;transition:transform .2s}
 #cross{left:50%;top:50%;width:96px;height:96px;margin:-48px;color:var(--w);pointer-events:none;transition:transform .12s;filter:drop-shadow(0 0 2px #000)}
 #cross.on{color:var(--r)}
-#cross.aim{transform:scale(.62)}
+#cross.aim{opacity:0}
+#scope{inset:0;z-index:1;opacity:0;transition:opacity .18s;pointer-events:none;background:radial-gradient(circle at 50% 50%,#0000 22vmin,#0009 75vmin,#000d)}
+#scope.on{opacity:1}
 #zone{left:0;right:0;top:calc(50% + 54px);text-align:center;font-weight:700;text-shadow:0 1px 4px #000;pointer-events:none}
 #hitx{left:50%;top:50%;width:70px;height:70px;margin:-35px;opacity:0;pointer-events:none}
 #gl{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
@@ -171,6 +173,7 @@ input,select{width:100%;border:3px solid var(--k);background:var(--w);-webkit-us
   <div id="zone" class="hud"></div>
   <svg id="hitx" class="hud" viewBox="0 0 70 70" stroke="#ffd21f" stroke-width="7" stroke-linecap="round"><path d="M10 10l14 14M60 10 46 24M10 60l14-14M60 60 46 46"/></svg>
   <svg id="pou" class="hud" viewBox="0 0 270 180"><path d="M135 4l22 34 46-26-5 40 62-8-38 38 44 22-50 12 20 42-52-14-14 34-32-28-34 28-10-36-58 14 24-40-52-10 44-26-34-38 58 6-4-38 42 24z" fill="#ffd21f" stroke="#17130a" stroke-width="7" stroke-linejoin="round"/><text id="pouT" x="135" y="108" text-anchor="middle">POU!</text></svg>
+  <div id="scope" class="hud"></div>
   <canvas id="gl"></canvas>
   <div id="load" class="hud" role="status" hidden></div>
   <div id="ammo" class="hud big"><span id="am">12</span> <i>/ 12</i></div>
@@ -208,29 +211,49 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const show = id => ['gate','admin','home','lobby','game','end'].forEach(s => $(s).hidden = s !== id);
 
 /* ---------- som ---------- */
-let ac;
-function audio(){ ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(()=>{}); }
-function noise(dur, freq, vol, at = 0){
+let ac, out, room3;
+function rig(c){ // compressor segura o pico; o eco simula o estampido voltando do ambiente
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8; comp.attack.value = .001; comp.release.value = .18;
+  const up = c.createGain(); up.gain.value = 1.8;
+  const lim = c.createWaveShaper(); lim.curve = Float32Array.from({length:2049}, (_, i) => Math.tanh((i/1024-1)*1.6)*.95); // nunca passa de 0,95: não estoura no alto-falante
+  comp.connect(up).connect(lim).connect(c.destination);
+  const n = c.sampleRate*1.5|0, ir = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i/n; lp += ((Math.random()*2-1) - lp)*(.5-.42*t); d[i] = lp*(1-t)**4; } for (const e of [.055,.12,.21]) d[(e+ch*.007)*c.sampleRate|0] += .5; }
+  const rv = c.createConvolver(), wet = c.createGain(); rv.buffer = ir; wet.gain.value = .55; rv.connect(wet).connect(comp);
+  return [comp, rv];
+}
+function audio(){ if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); [out, room3] = rig(ac); try { navigator.audioSession.type = 'playback'; } catch {} } if (ac.state !== 'running') ac.resume().catch(()=>{}); }
+function noise(dur, freq, vol, at = 0, {type = 'lowpass', q = .7, echo = 0, pow = 3, to = freq} = {}){
   if (!ac) return;
   const n = ac.sampleRate * dur | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * (1 - i/n) ** 3;
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = b; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
-  s.connect(f).connect(g).connect(ac.destination); s.start(ac.currentTime + at);
+  for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * (1 - i/n) ** pow;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + at;
+  s.buffer = b; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.value = vol;
+  s.connect(f).connect(g).connect(out); if (echo) { const e = ac.createGain(); e.gain.value = echo; g.connect(e).connect(room3); }
+  s.start(t);
 }
 function tone(f1, f2, dur, vol, type = 'square', at = 0){
   if (!ac) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(out); o.start(t); o.stop(t + dur);
 }
+const clack = (at, f = 2600, v = .5) => { noise(.035, f, v, at, {type:'bandpass', q:3, echo:.15}); noise(.02, f*2.1, v*.6, at + .008, {type:'bandpass', q:5}); tone(f*.35, f*.2, .04, v*.18, 'triangle', at); };
 const sfx = {
-  shot(){ noise(.3, 2600, .9); tone(170, 40, .16, .6, 'triangle') },
-  empty(){ noise(.04, 6000, .4) },
-  reload(){ noise(.06, 3500, .5); noise(.07, 2200, .6, .65); noise(.08, 4500, .6, 1.1) },
-  hit(z){ tone(z === 'coracao' || z === 'cabeca' ? 1250 : 820, 1500, .13, .2) },
-  hurt(){ tone(240, 60, .35, .4, 'sawtooth') },
+  shot(){
+    const r = .94 + Math.random()*.12;                                       // nenhum tiro sai igual ao outro
+    noise(.012, 7000, 1.6, 0, {type:'highpass', pow:1, echo:.5});              // estalo
+    noise(.16, 5200*r, 1.5, .001, {to:500, echo:.9});                          // explosão
+    noise(.5, 900*r, 1.1, .006, {to:120, pow:4, echo:.7});                     // corpo grave
+    tone(150*r, 34, .2, 1.1, 'sine');                                          // pancada no peito
+    clack(.075, 3100, .22);                                                    // ferrolho voltando
+    for (const [t, v] of [[.52,.1],[.61,.06],[.67,.035]]) { tone(4300*r, 4100*r, .09, v, 'sine', t); tone(6900*r, 6700*r, .06, v*.6, 'sine', t); } // cápsula no chão
+  },
+  empty(){ clack(0, 3400, .5) },
+  reload(){ clack(.12, 1900, .5); noise(.16, 1400, .22, .16, {type:'bandpass', to:2600, pow:1}); noise(.14, 2400, .2, .62, {type:'bandpass', to:1300, pow:1}); clack(.76, 1500, .8); noise(.09, 2000, .3, 1.0, {type:'bandpass', to:3600, pow:1}); clack(1.12, 2500, .9) },
+  hit(z){ noise(.09, 700, .9, .05, {to:180}); tone(210, 70, .1, .5, 'sine', .05); if (z === 'coracao' || z === 'cabeca') tone(1500, 1500, .09, .12, 'sine', .09) },
+  hurt(){ noise(.2, 900, 1, 0, {to:120}); tone(120, 40, .3, .9, 'sine'); tone(2900, 2850, .7, .05, 'sine', .05) },
   tick(){ tone(600, 600, .1, .2) },
   go(){ tone(900, 1300, .3, .25) }
 };
@@ -387,9 +410,9 @@ const myName = () => $('name').value.trim() || 'Jogador';
 let opName = 'Amigo';
 function paint(){
   $('meS').textContent = G.score; $('opS').textContent = G.duel ? G.opScore : '';
-  gun?.ammo(G.ammo); $('am').textContent = G.ammo; $('reload').classList.toggle('need', G.ammo < 4); $('life').style.transform = `scaleX(${G.hp/100})`;
+  $('am').textContent = G.ammo; $('reload').classList.toggle('need', G.ammo < 4); $('life').style.transform = `scaleX(${G.hp/100})`;
 }
-function setAim(v){ G.aim = v; $('aim').classList.toggle('on', v); $('cross').classList.toggle('aim', v); $('zone').hidden = v; cam.style.transform = v ? `scale(${ZOOM})` : ''; wide = false; }
+function setAim(v){ G.aim = v; $('aim').classList.toggle('on', v); $('cross').classList.toggle('aim', v); $('scope').classList.toggle('on', v); $('zone').hidden = v; cam.style.transform = v ? `scale(${ZOOM})` : ''; wide = false; }
 function pop(text, color){
   const e = document.createElement('div'); e.className = 'pop'; e.textContent = text; if (color) e.style.color = color;
   $('game').append(e);
@@ -515,44 +538,71 @@ async function makeGun(){
   const el = $('gl'), rd = new T.WebGLRenderer({canvas:el, alpha:true, antialias:true});
   rd.toneMapping = T.ACESFilmicToneMapping;
   const sc = new T.Scene(), eye = new T.PerspectiveCamera(50, 1, .01, 20);
-  sc.add(new T.HemisphereLight(0xffffff, 0x6b5a3c, 2.4));
-  const sun = new T.DirectionalLight(0xfff2d6, 3.4); sun.position.set(-1.5, 3, 1.5); sc.add(sun);
-  const rim = new T.DirectionalLight(0xffd21f, 1.6); rim.position.set(2, .5, -2); sc.add(rim);
+  sc.add(new T.HemisphereLight(0xffffff, 0x4a453c, .9));
+  const sun = new T.DirectionalLight(0xfff2d6, 2.2); sun.position.set(-1.5, 3, 1.5); sc.add(sun);
+  const rim = new T.DirectionalLight(0xdfe8ff, 1.4); rim.position.set(2, .5, -2); sc.add(rim);
+  // estúdio de luzes só para o reflexo no metal
+  const box = new T.Scene(); box.background = new T.Color(0x3a3d42);
+  for (const [w,h,x,y,z,c] of [[5,1.4,0,4,0,9],[1,4,-4,1,-1,6],[.7,3,4,1.5,1,5],[4,.5,0,1,5,3],[6,6,0,-4,0,.25]]) { const m = new T.Mesh(new T.PlaneGeometry(w,h), new T.MeshBasicMaterial({color:new T.Color(c,c*.97,c*.9), side:T.DoubleSide})); m.position.set(x,y,z); m.lookAt(0,0,0); box.add(m); }
+  const pm = new T.PMREMGenerator(rd); sc.environment = pm.fromScene(box, .03).texture; sc.environmentIntensity = 1.5; pm.dispose();
   const mat = (color, metalness, roughness) => new T.MeshStandardMaterial({color, metalness, roughness});
-  const steel = mat(0x4a4b50, .55, .34), dark = mat(0x1d1c1e, .3, .55), rubber = mat(0x2a2723, 0, .9), red = mat(0xe8291c, .1, .45), glove = mat(0x35322c, 0, .85), pad = mat(0xffd21f, 0, .7), brass = mat(0xd9a63a, .7, .3);
+  const draw = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d')); return new T.CanvasTexture(c); };
+  const grain = draw(256, 256, c => { const d = c.createImageData(256,256); for (let i = 0; i < d.data.length; i += 4) { const v = 150 + Math.random()*70; d.data[i] = d.data[i+1] = d.data[i+2] = v; d.data[i+3] = 255; } c.putImageData(d,0,0); });
+  const check = draw(128, 128, c => { c.fillStyle = '#000'; c.fillRect(0,0,128,128); c.fillStyle = '#fff'; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.save(); c.translate(x*16+8, y*16+8); c.rotate(Math.PI/4); c.fillRect(-4.5,-4.5,9,9); c.restore(); } });
+  for (const t of [grain, check]) t.wrapS = t.wrapT = T.RepeatWrapping; grain.repeat.set(9,9); check.repeat.set(40,40);
+  const steel = mat(0x4b4e55, .9, .4), dark = mat(0x26272a, .75, .45), inner = mat(0x8d9096, 1, .28), rubber = mat(0x2b2c2f, .1, .62), glove = mat(0x3b3a37, 0, .85), white = mat(0xf4f2ea, 0, .5), brass = mat(0xd9a63a, .85, .28);
+  steel.roughnessMap = grain; steel.bumpMap = grain; steel.bumpScale = .15; glove.bumpMap = grain; glove.bumpScale = 1.2;
+  const gripM = mat(0x232325, .05, .75); gripM.bumpMap = check; gripM.bumpScale = 3;
   const g = new T.Group(); sc.add(g);
   const add = (geo, m, x, y, z, parent = g, rx = 0, ry = 0, rz = 0) => { const o = new T.Mesh(geo, m); o.position.set(x,y,z); o.rotation.set(rx,ry,rz); parent.add(o); return o; };
   // bloco com cantos arredondados: perfil no plano XY, comprido no eixo Z
   const bar = (w, h, d, r) => { const s = new T.Shape(), a = w/2, b = h/2; s.moveTo(-a+r,-b); s.lineTo(a-r,-b); s.quadraticCurveTo(a,-b,a,-b+r); s.lineTo(a,b-r); s.quadraticCurveTo(a,b,a-r,b); s.lineTo(-a+r,b); s.quadraticCurveTo(-a,b,-a,b-r); s.lineTo(-a,-b+r); s.quadraticCurveTo(-a,-b,-a+r,-b); const e = new T.ExtrudeGeometry(s, {depth:d-.006, bevelEnabled:true, bevelSize:.002, bevelThickness:.003, bevelSegments:2, curveSegments:5}); e.translate(0,0,-d/2+.003); return e; };
-  const cap = (r, l) => new T.CapsuleGeometry(r, l, 6, 14);
+  const cap = (r, l) => new T.CapsuleGeometry(r, l, 12, 28);
   // ferrolho (vai e volta no tiro)
   const slide = new T.Group(); g.add(slide);
-  add(bar(.036,.036,.235,.008), steel, 0, 0, -.06, slide);
-  for (let i = 0; i < 6; i++) for (const x of [-.0195,.0195]) add(new T.BoxGeometry(.002,.026,.0035), dark, x, 0, .012+i*.007, slide);
-  for (const x of [-.0197,.0197]) add(new T.BoxGeometry(.002,.012,.06), red, x, .004, -.09, slide);
-  add(new T.BoxGeometry(.004,.011,.006), dark, 0, .024, -.165, slide); add(new T.SphereGeometry(.0024,10,8), red, 0, .0285, -.161, slide);
-  for (const x of [-.0085,.0085]) { add(new T.BoxGeometry(.008,.011,.008), dark, x, .024, .045, slide); add(new T.SphereGeometry(.0018,8,6), pad, x, .026, .0495, slide); }
-  add(new T.CylinderGeometry(.009,.009,.05,18), dark, 0, .003, -.165, g, Math.PI/2);
-  add(new T.CylinderGeometry(.0062,.0062,.052,16), mat(0x050505,0,1), 0, .003, -.1655, g, Math.PI/2);
-  // corpo, guarda-mato, gatilho
-  add(bar(.033,.026,.2,.006), rubber, 0, -.03, -.055);
-  add(new T.TorusGeometry(.021,.0036,8,22,Math.PI*1.15), rubber, 0, -.052, -.035, g, 0, Math.PI/2, Math.PI*.93);
-  add(new T.BoxGeometry(.006,.024,.006), red, 0, -.052, -.028, g, .25);
-  // cabo inclinado com carregador
-  const grip = new T.Group(); grip.position.set(0,-.045,.025); grip.rotation.x = -.26; g.add(grip);
-  add(bar(.034,.05,.115,.012), rubber, 0, -.055, 0, grip, Math.PI/2);
-  const mag = add(bar(.026,.038,.11,.006), steel, 0, -.064, 0, grip, Math.PI/2);
-  // visor de balas na traseira do ferrolho
-  const pc = document.createElement('canvas'); pc.width = 128; pc.height = 96; const pg = pc.getContext('2d'), tex = new T.CanvasTexture(pc);
-  add(new T.PlaneGeometry(.03,.0225), new T.MeshBasicMaterial({map:tex, toneMapped:false}), 0, -.003, .0592, slide);
+  // perfil do ferrolho: laterais retas e topo chanfrado
+  const sp = new T.Shape([[-.0165,-.017],[.0165,-.017],[.0165,.008],[.0105,.0175],[-.0105,.0175],[-.0165,.008]].map(p => new T.Vector2(...p)));
+  const sg = new T.ExtrudeGeometry(sp, {depth:.226, bevelEnabled:true, bevelSize:.0012, bevelThickness:.002, bevelSegments:3}); sg.translate(0,0,-.176);
+  add(sg, steel, 0, 0, 0, slide);
+  // ranhuras de armar, atrás e na frente
+  for (const [z0,n] of [[.004,8],[-.155,5]]) for (let i = 0; i < n; i++) for (const x of [-.0178,.0178]) add(new T.BoxGeometry(.0014,.021,.0026), dark, x, -.004, z0+i*.0054, slide, .16);
+  // janela de ejeção com o cano aparecendo, e extrator
+  add(new T.BoxGeometry(.021,.0125,.046), dark, .0082, .0125, -.052, slide); add(bar(.0195,.011,.043,.003), inner, .0078, .0139, -.052, slide);
+  add(new T.BoxGeometry(.0016,.0045,.026), inner, .0181, .003, -.015, slide);
+  // gravação no lado esquerdo, que é o que fica virado pra você
+  const mark = draw(512, 64, c => { c.fillStyle = '#cfcfca'; c.font = '700 44px Barlow,Arial,sans-serif'; c.textBaseline = 'middle'; c.fillText('NA MIRA  ·  CAL .40 S&W', 8, 34); });
+  add(new T.PlaneGeometry(.086,.0108), new T.MeshStandardMaterial({map:mark, transparent:true, metalness:.4, roughness:.5}), -.0181, -.002, -.07, slide, 0, -Math.PI/2);
+  // miras de três pontos
+  add(new T.BoxGeometry(.0036,.0085,.007), dark, 0, .0225, -.163, slide); const bead = add(new T.SphereGeometry(.0017,16,12), new T.MeshBasicMaterial({color:0xffffff}), 0, .0245, -.1592, slide);
+  add(new T.BoxGeometry(.024,.0045,.01), dark, 0, .0195, .04, slide);
+  for (const x of [-.0078,.0078]) { add(new T.BoxGeometry(.0084,.0068,.01), dark, x, .0236, .04, slide); add(new T.SphereGeometry(.0015,10,8), white, x, .0238, .0449, slide); }
+  // traseira: placa e percussor; cão exposto
+  add(bar(.019,.022,.003,.003), dark, 0, -.003, .0525, slide); add(new T.CylinderGeometry(.003,.003,.002,14), inner, 0, .001, .0545, slide, Math.PI/2);
+  const ham = add(bar(.0085,.024,.009,.003), dark, 0, -.012, .064, g, .5); add(new T.CylinderGeometry(.0062,.0062,.0088,16), dark, 0, .001, .0705, g, 0, 0, Math.PI/2);
+  // cano e boca
+  add(new T.CylinderGeometry(.0076,.0076,.03,24), inner, 0, .003, -.166, g, Math.PI/2);
+  add(new T.CylinderGeometry(.0052,.0052,.0305,20), mat(0x020202,0,1), 0, .003, -.1662, g, Math.PI/2);
+  add(new T.CylinderGeometry(.0042,.0042,.012,16), dark, 0, -.0115, -.174, g, Math.PI/2);
+  // armação com trilho, alavancas e pinos
+  add(bar(.03,.022,.205,.005), rubber, 0, -.0275, -.058);
+  for (let i = 0; i < 3; i++) add(new T.BoxGeometry(.0315,.0045,.005), dark, 0, -.0375, -.145+i*.012);
+  add(bar(.004,.007,.034,.0015), dark, -.0168, -.0215, -.02); add(bar(.0045,.009,.02,.002), dark, -.017, -.0205, .031);
+  for (const z of [-.052,-.004]) add(new T.CylinderGeometry(.0024,.0024,.0325,12), inner, 0, -.03, z, g, 0, 0, Math.PI/2);
+  add(new T.TorusGeometry(.0215,.0034,10,28,Math.PI*1.15), rubber, 0, -.052, -.035, g, 0, Math.PI/2, Math.PI*.93);
+  add(bar(.006,.026,.0065,.002), dark, 0, -.05, -.027, g, .28);
+  // cabo texturizado e carregador
+  const grip = new T.Group(); grip.position.set(0,-.043,.025); grip.rotation.x = -.26; g.add(grip);
+  add(bar(.029,.05,.115,.011), rubber, 0, -.055, 0, grip, Math.PI/2);
+  for (const x of [-.0158,.0158]) add(bar(.0035,.036,.088,.0015), gripM, x, -.056, 0, grip, Math.PI/2);
+  const mag = add(bar(.024,.038,.112,.005), steel, 0, -.064, 0, grip, Math.PI/2);
   // mão com luva
   const hand = new T.Group(); g.add(hand);
   add(cap(.025,.05), glove, .012, -.092, .052, hand, -.3, 0, .1);
-  for (let i = 0; i < 3; i++) add(cap(.0098,.034), glove, -.002, -.074-i*.021, .006+i*.006, hand, 0, 0, Math.PI/2);
+  for (let i = 0; i < 3; i++) add(cap(.0098,.032), glove, -.002, -.074-i*.021, .006+i*.006, hand, 0, 0, Math.PI/2);
   add(cap(.009,.04), glove, .021, -.043, -.012, hand, Math.PI/2);
   add(cap(.0105,.038), glove, -.021, -.047, .026, hand, Math.PI/2-.2);
-  add(new T.CylinderGeometry(.034,.05,.22,20), glove, .035, -.175, .16, hand, -.85, 0, .2);
-  add(new T.CylinderGeometry(.0365,.0385,.022,20), pad, .021, -.127, .098, hand, -.85, 0, .2);
+  add(new T.CylinderGeometry(.034,.05,.22,36), glove, .035, -.175, .16, hand, -.85, 0, .2);
+  add(new T.CylinderGeometry(.0365,.0385,.022,20), rubber, .021, -.127, .098, hand, -.85, 0, .2);
   // clarão e cápsulas
   const fc = document.createElement('canvas'); fc.width = fc.height = 128; const fg = fc.getContext('2d'), gr = fg.createRadialGradient(64,64,2,64,64,64); gr.addColorStop(0,'#fff'); gr.addColorStop(.25,'#ffe680'); gr.addColorStop(.55,'#ff7a1c88'); gr.addColorStop(1,'#ff7a1c00');
   fg.translate(64,64); fg.fillStyle = gr; fg.translate(-64,-64); fg.beginPath(); for (let i = 0; i < 18; i++) { const a = i/18*Math.PI*2, r = i%2 ? 24 : 62; fg.lineTo(64+Math.cos(a)*r, 64+Math.sin(a)*r); } fg.fill();
@@ -564,7 +614,6 @@ async function makeGun(){
   const mix = (a,b,t) => a+(b-a)*t, ease = t => t*t*(3-2*t);
   let lost = false; el.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; }); el.addEventListener('webglcontextrestored', () => { lost = false; });
   return {
-    ammo(n){ pg.fillStyle = '#0c0a06'; pg.fillRect(0,0,128,96); pg.fillStyle = n < 4 ? '#ff4a3a' : '#ffd21f'; pg.font = '700 78px Barlow,sans-serif'; pg.textAlign = 'center'; pg.textBaseline = 'middle'; pg.fillText(n, 64, 53); tex.needsUpdate = true; },
     shoot(){
       shotAt = performance.now(); vk += 9; flash.material.rotation = Math.random()*6; flash.scale.setScalar(.13+Math.random()*.05);
       const s = shells[nx++ % shells.length]; s.visible = true; s.position.copy(slide.localToWorld(new T.Vector3(.02,.015,-.03))); s.userData.v.set(.55+Math.random()*.3, .75+Math.random()*.3, .15); s.userData.t = shotAt;
@@ -578,20 +627,22 @@ async function makeGun(){
       ads += ((G.aim ? 1 : 0) - ads) * Math.min(1, dt*13);
       vk += (-kick*260 - vk*24)*dt; kick += vk*dt;
       sx += (turn.x - sx)*Math.min(1,dt*9); sy += (turn.y - sy)*Math.min(1,dt*9); turn.x *= .9; turn.y *= .9;
-      const land = W > H, br = still ? 0 : Math.sin(now/900)*.0018*(1-ads*.7), free = 1-ads*.75;
+      const land = W > H, br = still ? 0 : Math.sin(now/900)*.0018*(1-ads*.88), free = 1-ads*.75;
       const r = Math.min(1, (now-relAt)/1300), low = r < 1 ? ease(Math.min(1, r*4))*ease(Math.min(1,(1-r)*4)) : 0;
       // na mira, o ponto vermelho da massa cai exatamente no centro da tela
-      g.position.set(mix(land ? .12 : .058, 0, ads) + sx*.02*free, mix(land ? -.062 : -.085, -.0325, ads) + br + sy*.02*free - low*.05, mix(land ? -.42 : -.46, -.3, ads) + kick*.05);
+      g.position.set(mix(land ? .12 : .058, 0, ads) + sx*.02*free, mix(land ? -.062 : -.085, -.0245, ads) + br + sy*.02*free - low*.05, mix(land ? -.42 : -.46, -.3, ads) + kick*.05);
       g.rotation.set(kick*(ads > .5 ? .22 : .42) - sy*.12*free + low*.5, mix(.13, 0, ads) - sx*.16*free + low*.35, mix(-.03, 0, ads) - sx*.12*free - low*.55);
       const st = (now-shotAt)/130; slide.position.z = st < 1 ? Math.sin(Math.min(1,st)*Math.PI)*.034 : G.ammo ? 0 : .026;
       mag.position.y = -.064 - (r < 1 ? Math.sin(Math.min(1,Math.max(0,(r-.2)/.6))*Math.PI)*.16 : 0);
       flash.visible = now-shotAt < 55; glow.intensity = flash.visible ? 1.6 : 0;
       for (const s of shells) if (s.visible) { const u = s.userData; u.v.y -= 4.5*dt; s.position.addScaledVector(u.v, dt); s.rotation.x += 14*dt; s.rotation.z += 19*dt; if (now-u.t > 900) s.visible = false; }
+      bead.material.color.set(shownZone ? 0xff2a1a : 0xffffff);
+      ham.rotation.x = st < 1 ? 1.0 : .5;
       rd.render(sc, eye);
     }
   };
 }
-makeGun().then(x => { gun = x; gun.ammo(G.ammo); document.fonts?.ready.then(() => gun.ammo(G.ammo)); }).catch(e => console.warn('arma 3D:', e.message));
+makeGun().then(x => { gun = x; }).catch(e => console.warn('arma 3D:', e.message));
 
 // a arma acompanha o giro do celular; apontar pro chão recarrega
 let sensors = false;
